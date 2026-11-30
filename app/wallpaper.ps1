@@ -299,7 +299,11 @@ $edgeArgs = @(
     "--user-data-dir=`"$ProfileDir`"",
     '--no-first-run',
     '--no-default-browser-check',
-    '--disable-features=Translate,msEdgeTranslate',
+    # keep rendering even when Windows thinks the widget is covered (it sits low in the window stack), so resizing updates live
+    '--disable-features=Translate,msEdgeTranslate,CalculateNativeWinOcclusion',
+    '--disable-backgrounding-occluded-windows',
+    '--disable-renderer-backgrounding',
+    '--disable-background-timer-throttling',
     '--disable-translate',
     "--window-position=$($state.X),$($state.Y)",
     "--window-size=$($state.W),$($state.H)"

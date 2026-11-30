@@ -83,7 +83,7 @@
   .tl-row { display: grid; grid-template-columns: var(--lab) 1fr; }
   .tl-lab { font-size: 11.5px; color: var(--sub); font-weight: 600; padding-top: 5px; overflow: hidden;
     white-space: nowrap; text-overflow: ellipsis; padding-right: 4px; }
-  .tl-days { display: grid; grid-template-columns: repeat(var(--days), 1fr); }
+  .tl-days { display: grid; grid-template-columns: repeat(var(--days), var(--dw, 1fr)); }
   .tl-day { text-align: center; font-size: 10.5px; color: var(--dim); padding-bottom: 6px; }
   .tl-day .dn { display: block; font-size: 13px; color: var(--sub); font-weight: 600; }
   .tl-day.we, .tl-day.we .dn { color: #e0786c; }
@@ -91,10 +91,10 @@
   .tl-day.td .dn { color: #fff; background: var(--today); border-radius: 50%; width: 22px; height: 22px;
     line-height: 22px; margin: 0 auto; }
   .tl-body { position: relative; border-top: 1px solid var(--line); }
-  .tl-cols { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--days), 1fr); pointer-events: none; }
+  .tl-cols { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--days), var(--dw, 1fr)); pointer-events: none; }
   .tl-cols div.we { background: var(--weekend); }
   .tl-cols div.td { background: rgba(255,107,91,.12); }
-  .tl-rows { position: relative; display: grid; grid-template-columns: repeat(var(--days), 1fr);
+  .tl-rows { position: relative; display: grid; grid-template-columns: repeat(var(--days), var(--dw, 1fr));
     grid-template-rows: repeat(var(--n), 22px) var(--spare); --spare: 0px;
     grid-auto-rows: 22px; row-gap: 3px; padding: 4px 0; min-height: 30px; cursor: copy;
     transition: grid-template-rows .22s cubic-bezier(.2,.8,.2,1); }
@@ -622,6 +622,7 @@ function render() {
   // how many days fit: widen the widget -> more days appear on the right (columns do not stretch)
   const availW = app.clientWidth - 20 - (selected.length > 1 ? 52 : 0);
   if (availW > 0) TL_DAYS = Math.max(7, Math.min(70, Math.floor(availW / DAY_W)));
+  const colW = availW > 0 ? Math.floor(availW / TL_DAYS * 100) / 100 : 0;
   const tlStart = today + (tlOffset - PAST_DAYS) * DAY, tlEnd = tlStart + TL_DAYS * DAY;
   const multi = selected.length > 1;
   const order = visibleMembers().map((m) => m.id).filter((id) => selected.includes(id));
@@ -711,7 +712,7 @@ function render() {
   $("bFresh").onclick = () => { freshItems.forEach((x) => { seen[x.id] = Date.now() + 60000; }); saveSeen(); render(); };
   app.className = ""; app.style.cssText = "flex:1;display:flex;flex-direction:column;gap:12px;min-height:0";
   app.innerHTML = `
-    <div class="tl" id="tl" style="--days:${TL_DAYS};--lab:${lab}">${scrollbar()}${tlHtml}</div>
+    <div class="tl" id="tl" style="--days:${TL_DAYS};--lab:${lab};${colW ? `--dw:${colW}px` : ""}">${scrollbar()}${tlHtml}</div>
     <main>
       ${ongoing.map((s) => row(s, true)).join("")}
       ${ongoing.length && later.length ? `<div class="sep"></div>` : ""}
@@ -720,7 +721,7 @@ function render() {
     </main>`;
 
   fitToContent();
-  if (!RM) {
+  if (!RM && animMode !== "instant") {
     const now = snapBars();
     let i = 0;
     for (const [id, { el }] of now) {
@@ -1311,10 +1312,11 @@ $("bList").onclick = () => {
 applyListState();
 
 // re-layout when the widget is resized (no grow animation, just slide)
-let resizeT = null, lastW = innerWidth;
+// (setTimeout, not requestAnimationFrame: rAF pauses while the widget sits behind other windows)
+let resizeT = 0, lastW = innerWidth;
 addEventListener("resize", () => {
-  if (innerWidth === lastW) return; lastW = innerWidth;
-  clearTimeout(resizeT); resizeT = setTimeout(() => { animMode = "scroll"; render(); }, 60);
+  if (innerWidth === lastW || resizeT) return;
+  resizeT = setTimeout(() => { resizeT = 0; lastW = innerWidth; animMode = "instant"; render(); }, 16);
 });
 
 $("bAdd").onclick = () => { if (user && members.length) openSheet(null, {}, $("bAdd")); };
