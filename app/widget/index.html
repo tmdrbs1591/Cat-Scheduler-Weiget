@@ -266,6 +266,27 @@
   .editbar button { background: #fff; color: var(--accent); border: 0; border-radius: 7px; padding: 6px 14px;
     font-weight: 700; cursor: pointer; }
   body.editing .editbar { display: flex; }
+  /* share popup */
+  .pop.share { width: 300px; gap: 10px; }
+  .pop.share h4 { font-size: 14px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+  .pop.share h4 button { background: none; border: 0; color: var(--dim); font-size: 18px; cursor: pointer; line-height: 1; }
+  .pop.share .lbl { font-size: 11.5px; color: var(--dim); font-weight: 600; margin-bottom: -4px; }
+  .pop.share .dates { display: flex; align-items: center; gap: 6px; }
+  .pop.share .dates input { flex: 1; min-width: 0; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+    padding: 6px 8px; font-family: inherit; font-size: 13px; color-scheme: dark; outline: none; border-bottom-width: 1px; font-weight: 500; }
+  .pop.share .dates input:focus { border-color: var(--accent); }
+  .pop.share .chipsel { display: flex; flex-wrap: wrap; gap: 5px; }
+  .pop.share .chipsel button { background: var(--bg); border: 1.5px solid transparent; color: var(--sub); border-radius: 7px; font-size: 12px;
+    font-weight: 600; padding: 4px 9px; cursor: pointer; font-family: inherit; transition: transform .12s, border-color .15s, color .15s; }
+  .pop.share .chipsel button:hover { color: var(--text); }
+  .pop.share .chipsel button.on { border-color: var(--accent); color: var(--text); background: rgba(91,141,239,.12); }
+  .pop.share .chipsel button:active { transform: scale(.94); }
+  .pop.share .go { background: var(--accent); color: #fff; border: 0; border-radius: 9px; padding: 9px; font-size: 14px; font-weight: 700;
+    cursor: pointer; font-family: inherit; transition: transform .12s; }
+  .pop.share .go:active { transform: scale(.97); }
+  .pop.share .go:disabled { opacity: .6; cursor: default; }
+  .pop.share .hint { font-size: 11.5px; color: var(--dim); line-height: 1.5; }
+  .pop.share img.prev { width: 100%; border-radius: 8px; border: 1px solid var(--line); display: none; cursor: zoom-in; }
   /* today is marked in blue, not holiday red */
   .tl-day.td, .tl-day.td.we, .tl-day.td.hol { color: var(--now); font-weight: 700; }
   .tl-day.td .dn, .tl-day.td.we .dn, .tl-day.td.hol .dn { color: #fff; background: var(--now); }
@@ -285,6 +306,7 @@
     </nav>
     <div class="tools">
       <button id="bFresh" class="fresh-cnt" style="display:none" title="최근 24시간 안에 추가/변경된 일정 · 누르면 모두 확인 처리"></button>
+      <button id="bShare" title="기간을 골라 일정을 PNG 이미지로 뽑기 (공유용)">공유</button>
       <button id="bList" title="아래 목록 보기/숨기기 (위젯 크기도 같이 바뀜)">목록</button>
       <button id="bAdd" class="add" title="일정 추가">+ 일정</button>
     </div>
@@ -295,6 +317,7 @@
   <div id="app" class="center">불러오는 중…</div>
 
   <div class="ov" id="ov"><div class="pop" id="pop"></div></div>
+  <div class="ov" id="ovShare"><div class="pop share" id="sharePop"></div></div>
   <div class="toast" id="toast"></div>
   <div class="dragtip" id="dragtip"></div>
 
@@ -1321,6 +1344,180 @@ addEventListener("resize", () => {
   if (innerWidth === lastW || resizeT) return;
   resizeT = setTimeout(() => { resizeT = 0; lastW = innerWidth; animMode = "instant"; render(); }, 16);
 });
+
+// ---------- 공유: pick a period, draw a clean schedule image, save it to the desktop + clipboard ----------
+const share = { st: 0, en: 0, who: "view" };
+function weekStart(t) { const d = new Date(sod(t)); return d.getTime() - ((d.getDay() + 6) % 7) * DAY; }
+function sharePreset(k) {
+  const t = sod(Date.now()), ws = weekStart(t), d = new Date(t);
+  if (k === "this") return [ws, ws + 6 * DAY];
+  if (k === "next") return [ws + 7 * DAY, ws + 13 * DAY];
+  if (k === "two") return [ws, ws + 13 * DAY];
+  if (k === "month") return [new Date(d.getFullYear(), d.getMonth(), 1).getTime(), new Date(d.getFullYear(), d.getMonth() + 1, 0).getTime()];
+  if (k === "nmonth") return [new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime(), new Date(d.getFullYear(), d.getMonth() + 2, 0).getTime()];
+}
+function openShare() {
+  if (!user || !members.length) return;
+  if (!share.st) [share.st, share.en] = sharePreset("two");
+  const pop = $("sharePop");
+  pop.innerHTML = `
+    <h4>일정 공유 이미지 만들기<button id="shX" title="닫기">×</button></h4>
+    <div class="lbl">기간</div>
+    <div class="dates"><input type="date" id="shSt" value="${ymd(share.st)}"><span style="color:var(--dim)">~</span><input type="date" id="shEn" value="${ymd(share.en)}"></div>
+    <div class="chipsel" id="shPre"><button data-k="this">이번 주</button><button data-k="next">다음 주</button><button data-k="two">2주</button><button data-k="month">이번 달</button><button data-k="nmonth">다음 달</button></div>
+    <div class="lbl">사람</div>
+    <div class="chipsel" id="shWho"><button data-w="view" class="${share.who === "view" ? "on" : ""}">지금 보는 사람 (${selected.length}명)</button><button data-w="all" class="${share.who === "all" ? "on" : ""}">${esc(PROJECT)} 전체 (${visibleMembers().length}명)</button></div>
+    <button class="go" id="shGo">PNG 만들기</button>
+    <img class="prev" id="shPrev" alt="" title="눌러서 이미지 열기">
+    <div class="hint" id="shHint">바탕화면에 저장되고 클립보드에도 복사돼요. 슬랙이나 메신저에 바로 붙여넣기(Ctrl+V) 하면 됩니다.</div>`;
+  const ov = $("ovShare"); ov.classList.add("show");
+  const ar = $("bShare").getBoundingClientRect();
+  pop.style.left = Math.max(8, Math.min(innerWidth - 308, ar.right - 300)) + "px"; pop.style.top = (ar.bottom + 6) + "px";
+  pop.style.setProperty("--ox", "90%"); pop.style.setProperty("--oy", "0%");
+  const markPre = () => $("shPre").querySelectorAll("button").forEach((b) => { const [a, z] = sharePreset(b.dataset.k); b.classList.toggle("on", a === share.st && z === share.en); });
+  markPre();
+  $("shPre").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; [share.st, share.en] = sharePreset(b.dataset.k);
+    $("shSt").value = ymd(share.st); $("shEn").value = ymd(share.en); markPre(); bump(b); };
+  $("shSt").onchange = () => { share.st = parseYmd($("shSt").value); if (share.en < share.st) { share.en = share.st; $("shEn").value = ymd(share.en); } markPre(); };
+  $("shEn").onchange = () => { share.en = parseYmd($("shEn").value); if (share.en < share.st) { share.st = share.en; $("shSt").value = ymd(share.st); } markPre(); };
+  $("shWho").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; share.who = b.dataset.w;
+    $("shWho").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); bump(b); };
+  $("shX").onclick = closeShare;
+  $("shGo").onclick = async () => {
+    const days = Math.round((share.en - share.st) / DAY) + 1;
+    if (days > 93) { $("shHint").textContent = "기간은 최대 3달까지 할 수 있어요."; return; }
+    $("shGo").disabled = true; $("shGo").textContent = "만드는 중…";
+    try {
+      const ids = share.who === "all" ? visibleMembers().map((m) => m.id) : visibleMembers().map((m) => m.id).filter((id) => selected.includes(id));
+      const canvas = await drawSchedulePng(share.st, share.en, ids);
+      const url = canvas.toDataURL("image/png");
+      $("shPrev").src = url; $("shPrev").style.display = "block";
+      const name = `CAT일정_${ymd(share.st).replace(/-/g, "")}-${ymd(share.en).replace(/-/g, "")}.png`;
+      const r = await fetch("/share/save?name=" + encodeURIComponent(name), { method: "POST", body: url.split(",")[1] });
+      const res = await r.json();
+      $("shHint").innerHTML = res.ok ? `바탕화면에 <b>${esc(name)}</b> 저장 + 클립보드 복사 완료.<br>메신저에 Ctrl+V 로 붙여넣으세요.` : "저장 실패: " + esc(res.error || "");
+      $("shPrev").onclick = () => fetch("/share/open").catch(() => {});
+      if (res.ok) toast("이미지 저장 + 클립보드 복사 완료");
+    } catch (e) { $("shHint").textContent = "만들기 실패: " + (e.message || e); sendLog("share: " + (e.message || e)); }
+    $("shGo").disabled = false; $("shGo").textContent = "PNG 다시 만들기";
+    fitShare();
+  };
+  function fitShare() { const r = pop.getBoundingClientRect(); if (r.bottom > innerHeight - 8) pop.style.top = Math.max(8, innerHeight - 8 - r.height) + "px"; }
+}
+function closeShare() { $("ovShare").classList.remove("show"); }
+document.addEventListener("mousedown", (e) => {
+  if ($("ovShare").classList.contains("show") && !e.target.closest("#sharePop") && !e.target.closest("#bShare")) closeShare();
+}, true);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("ovShare").classList.contains("show")) closeShare(); });
+$("bShare").onclick = () => { $("ovShare").classList.contains("show") ? closeShare() : openShare(); };
+
+// draws the period as a white "share card": timeline (people x days) + list per person
+const imgCache = {};
+const loadImg = (src) => imgCache[src] || (imgCache[src] = new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; }));
+async function drawSchedulePng(st, en, memberIds) {
+  await document.fonts.ready;
+  const FONT = 'Pretendard, "Malgun Gothic", sans-serif';
+  const days = Math.round((en - st) / DAY) + 1, endX = en + DAY;
+  const S = 2, PAD = 36, LAB = 96;
+  const colW = Math.max(30, Math.min(58, Math.floor(1040 / days)));
+  const W = PAD * 2 + LAB + colW * days;
+  const BAR = 24, GAP = 5, ROWPAD = 8, today = sod(Date.now());
+  const inRange = (x) => !(x.endDate <= st || x.startDate >= endX);
+  const evs = projEvents().filter(inRange).sort((a, b) => a.startDate - b.startDate);
+  const hol = events.filter((e) => !e.projectId);
+  const holOn = (t) => hol.find((x) => sod(x.startDate) <= t && lastDay(x) >= t);
+  // lanes per row (greedy packing inside the period)
+  const pack = (items) => { const lanes = []; return items.map((it) => {
+    const a = Math.max(0, Math.round((sod(it.startDate) - st) / DAY)), b = Math.min(days - 1, Math.round((lastDay(it) - st) / DAY));
+    let l = 0; while ((lanes[l] ?? -1) >= a) l++; lanes[l] = b; return { it, a, b, l }; }); };
+  const rows = [];
+  if (evs.length) rows.push({ name: "특이사항", ev: true, bars: pack(evs) });
+  for (const id of memberIds) {
+    const its = schedules.filter((s) => s.memberId === id && inRange(s)).sort((a, b) => a.startDate - b.startDate);
+    rows.push({ name: memberById(id)?.name || "", bars: pack(its), items: its });
+  }
+  rows.forEach((r) => { r.lanes = Math.max(1, ...r.bars.map((b) => b.l + 1)); r.h = r.lanes * (BAR + GAP) - GAP + ROWPAD * 2; });
+  // list section: one block per person who has something
+  const listRows = rows.filter((r) => !r.ev && r.items.length);
+  const LINE = 24, BLOCKHEAD = 28;
+  const listH = listRows.length ? 46 + listRows.reduce((n, r) => n + BLOCKHEAD + r.items.length * LINE + 10, 0) : 0;
+  const HEAD = 104, DAYH = 46;
+  const tlH = rows.reduce((n, r) => n + r.h, 0);
+  const H = HEAD + DAYH + tlH + 24 + listH + 46;
+  const cv = document.createElement("canvas"); cv.width = W * S; cv.height = H * S;
+  const g = cv.getContext("2d"); g.scale(S, S); g.textBaseline = "middle";
+  const rr = (x, y, w, hh, r) => { g.beginPath(); g.roundRect(x, y, w, hh, r); };
+  const fit = (t, maxW) => { if (g.measureText(t).width <= maxW) return t; while (t.length && g.measureText(t + "…").width > maxW) t = t.slice(0, -1); return t ? t + "…" : ""; };
+  const C = { bg: "#ffffff", text: "#1d2129", sub: "#6b7280", line: "#e8eaee", we: "#fff3f1", weT: "#e2574c", today: "#4f6ef7", todayBg: "#eef2ff", ev: "#f59e0b", card: "#f7f8fa" };
+  g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+  // header
+  const cat = await loadImg("/icons/cat.png");
+  if (cat) { rr(PAD, 30, 44, 44, 10); g.save(); g.clip(); g.drawImage(cat, PAD, 30, 44, 44); g.restore(); }
+  g.fillStyle = C.text; g.font = `800 26px ${FONT}`; g.fillText(`${PROJECT} 일정`, PAD + 58, 44);
+  g.fillStyle = C.sub; g.font = `600 15px ${FONT}`;
+  g.fillText(`${fmtW(st)} – ${fmtW(en)}  ·  ${days}일  ·  ${memberIds.length}명`, PAD + 58, 70);
+  const gx = PAD + LAB, gy = HEAD;
+  // day header + column shading
+  for (let i = 0; i < days; i++) {
+    const t = st + i * DAY, d = new Date(t), x = gx + i * colW;
+    const we = d.getDay() === 0 || d.getDay() === 6, ho = holOn(t), isT = t === today;
+    if (we || ho) { g.fillStyle = C.we; g.fillRect(x, gy, colW, DAYH + tlH); }
+    if (isT) { g.fillStyle = C.todayBg; g.fillRect(x, gy, colW, DAYH + tlH); }
+    const top = (i === 0 || d.getDate() === 1) ? `${d.getMonth() + 1}월` : WD[d.getDay()];
+    g.textAlign = "center";
+    g.fillStyle = isT ? C.today : (we || ho) ? C.weT : C.sub; g.font = `600 11px ${FONT}`; g.fillText(top, x + colW / 2, gy + 14);
+    if (isT) { g.fillStyle = C.today; g.beginPath(); g.arc(x + colW / 2, gy + 32, 12, 0, Math.PI * 2); g.fill(); g.fillStyle = "#fff"; }
+    else g.fillStyle = (we || ho) ? C.weT : C.text;
+    g.font = `700 14px ${FONT}`; g.fillText(String(d.getDate()), x + colW / 2, gy + 32);
+    g.textAlign = "left";
+  }
+  // rows
+  let y = gy + DAYH;
+  g.strokeStyle = C.line; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(PAD, y + .5); g.lineTo(W - PAD, y + .5); g.stroke();
+  for (const r of rows) {
+    g.fillStyle = r.ev ? "#b7791f" : C.text; g.font = `700 13px ${FONT}`;
+    g.fillText(fit(r.name, LAB - 12), PAD, y + ROWPAD + BAR / 2);
+    for (const b of r.bars) {
+      const x0 = gx + b.a * colW + 2, w = (b.b - b.a + 1) * colW - 4, by = y + ROWPAD + b.l * (BAR + GAP);
+      const done = lastDay(b.it) < today, col = b.it.color || (r.ev ? C.ev : DEFAULT_COLOR);
+      if (r.ev) { g.setLineDash([4, 3]); g.strokeStyle = col; g.lineWidth = 1.5; rr(x0 + .75, by + .75, w - 1.5, BAR - 1.5, 6); g.stroke(); g.setLineDash([]); g.fillStyle = col; }
+      else { g.fillStyle = done ? "#c9ced6" : col; rr(x0, by, w, BAR, 6); g.fill(); g.fillStyle = "#fff"; }
+      let tx = x0 + 7;
+      const ic = ICONS.find((i) => i.keys.some((k) => (b.it.title || "").toLowerCase().includes(k))) || ICONS.find((i) => i.keys.some((k) => projName(b.it.projectId).toLowerCase().includes(k)));
+      if (ic && w > 40) { const im = await loadImg(`/icons/${ic.file}.png`); if (im) { g.save(); rr(tx, by + 4, 16, 16, 4); g.clip(); g.imageSmoothingEnabled = !ic.px; g.drawImage(im, tx, by + 4, 16, 16); g.restore(); g.imageSmoothingEnabled = true; tx += 20; } }
+      g.font = `700 12px ${FONT}`; g.fillText(fit(b.it.title || "(제목 없음)", x0 + w - tx - 6), tx, by + BAR / 2 + .5);
+    }
+    y += r.h;
+    g.strokeStyle = C.line; g.lineWidth = 1; g.beginPath(); g.moveTo(PAD, y + .5); g.lineTo(W - PAD, y + .5); g.stroke();
+  }
+  // today line
+  if (today >= st && today <= en) { const x = gx + ((Date.now() - st) / DAY) * colW; g.fillStyle = C.today; g.fillRect(x - 1, gy + DAYH, 2, tlH); }
+  // list
+  y += 24;
+  if (listRows.length) {
+    g.fillStyle = C.text; g.font = `800 16px ${FONT}`; g.fillText("일정 목록", PAD, y + 12); y += 40;
+    for (const r of listRows) {
+      g.fillStyle = C.card; rr(PAD, y - 4, W - PAD * 2, BLOCKHEAD + r.items.length * LINE + 4, 10); g.fill();
+      g.fillStyle = C.text; g.font = `800 13px ${FONT}`; g.fillText(r.name, PAD + 14, y + 12); y += BLOCKHEAD;
+      for (const it of r.items) {
+        const col = it.color || DEFAULT_COLOR, n = Math.round((lastDay(it) - sod(it.startDate)) / DAY) + 1;
+        g.fillStyle = col; g.beginPath(); g.arc(PAD + 20, y + 9, 4.5, 0, Math.PI * 2); g.fill();
+        g.fillStyle = C.text; g.font = `600 13px ${FONT}`;
+        const range = `${fmtW(it.startDate)} – ${fmtW(lastDay(it))} (${n}일)`, proj = projName(it.projectId);
+        g.textAlign = "right"; g.fillStyle = C.sub; g.font = `500 12px ${FONT}`; g.fillText(range, W - PAD - 14, y + 9);
+        const rw = g.measureText(range).width; g.textAlign = "left";
+        g.fillStyle = C.text; g.font = `600 13px ${FONT}`;
+        const title = fit((it.title || "(제목 없음)") + (proj ? `  ·  ${proj}` : ""), W - PAD * 2 - 60 - rw);
+        g.fillText(title, PAD + 32, y + 9); y += LINE;
+      }
+      y += 10;
+    }
+  }
+  g.fillStyle = "#a0a6b1"; g.font = `500 11px ${FONT}`; g.textAlign = "right";
+  g.fillText(`Cat Scheduler Widget · ${ymd(Date.now())} 기준`, W - PAD, H - 22); g.textAlign = "left";
+  return cv;
+}
 
 $("bAdd").onclick = () => { if (user && members.length) openSheet(null, {}, $("bAdd")); };
 // quick links open in the normal browser

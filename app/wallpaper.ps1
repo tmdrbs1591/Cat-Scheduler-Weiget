@@ -246,6 +246,22 @@ function Handle-Request($ctx) {
         '^/update/status$' { $type = 'application/json'
             $body = [Text.Encoding]::UTF8.GetBytes((@{ current = $AppVersion; available = "$($script:updateReady)" } | ConvertTo-Json -Compress)) }
         '^/update/now$' { $script:trayCmd = 'updatenow'; $body = [Text.Encoding]::UTF8.GetBytes('ok') }
+        '^/share/save$' {
+            $res2 = @{ ok = $false }
+            try {
+                $b64 = (New-Object IO.StreamReader($ctx.Request.InputStream, [Text.Encoding]::ASCII)).ReadToEnd()
+                $bytes = [Convert]::FromBase64String($b64)
+                $name = [IO.Path]::GetFileName([string]$ctx.Request.QueryString['name'])
+                if (-not $name -or $name -notlike '*.png') { $name = "CAT일정_$(Get-Date -Format yyyyMMdd_HHmmss).png" }
+                $file = Join-Path ([Environment]::GetFolderPath('Desktop')) $name
+                [IO.File]::WriteAllBytes($file, $bytes)
+                $script:lastShare = $file
+                try { $ms = New-Object IO.MemoryStream(,$bytes); $img = [System.Drawing.Image]::FromStream($ms); [System.Windows.Forms.Clipboard]::SetImage($img) } catch { Log "clipboard: $_" }
+                Log "share image saved: $name"
+                $res2 = @{ ok = $true; file = $file }
+            } catch { $res2 = @{ ok = $false; error = "$($_.Exception.Message)" }; Log "share save failed: $_" }
+            $type = 'application/json'; $body = [Text.Encoding]::UTF8.GetBytes(($res2 | ConvertTo-Json -Compress)) }
+        '^/share/open$' { if ($script:lastShare -and (Test-Path $script:lastShare)) { Start-Process $script:lastShare }; $body = [Text.Encoding]::UTF8.GetBytes('ok') }
         '^/cmd/drag$' { $doDrag = $true; $body = [Text.Encoding]::UTF8.GetBytes('ok') }
         '^/cmd/open$' {      # quick links: only these fixed addresses can be opened
             $links = @{
