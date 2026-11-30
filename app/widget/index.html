@@ -305,7 +305,8 @@ import { getFirestore, collection, query, where, orderBy, onSnapshot, getDocs,
 
 const PROJECT = new URLSearchParams(location.search).get("project") || "CAT";
 const WS = "default-workspace";
-const DAY = 86400000, PAST_DAYS = 2, TL_DAYS = 14;
+const DAY = 86400000, PAST_DAYS = 2, DAY_W = 34;   // each day keeps this width; a wider widget shows more days
+let TL_DAYS = 14;
 const DEFAULT_COLOR = "#3498DB", EVENT_COLOR = "#f59e0b";
 const PALETTE = ["#3498DB","#2980B9","#5C6BC0","#33C1FF","#1ABC9C","#27AE60","#2ECC71","#F1C40F",
   "#F39C12","#E67E22","#FF6B6B","#E74C3C","#E91E63","#8E44AD","#9B59B6","#607D8B","#795548","#455A64"];
@@ -618,6 +619,9 @@ function render() {
   renderChips();
 
   const today = sod(Date.now());
+  // how many days fit: widen the widget -> more days appear on the right (columns do not stretch)
+  const availW = app.clientWidth - 20 - (selected.length > 1 ? 52 : 0);
+  if (availW > 0) TL_DAYS = Math.max(7, Math.min(70, Math.floor(availW / DAY_W)));
   const tlStart = today + (tlOffset - PAST_DAYS) * DAY, tlEnd = tlStart + TL_DAYS * DAY;
   const multi = selected.length > 1;
   const order = visibleMembers().map((m) => m.id).filter((id) => selected.includes(id));
@@ -1305,6 +1309,13 @@ $("bList").onclick = () => {
   }
 };
 applyListState();
+
+// re-layout when the widget is resized (no grow animation, just slide)
+let resizeT = null, lastW = innerWidth;
+addEventListener("resize", () => {
+  if (innerWidth === lastW) return; lastW = innerWidth;
+  clearTimeout(resizeT); resizeT = setTimeout(() => { animMode = "scroll"; render(); }, 60);
+});
 
 $("bAdd").onclick = () => { if (user && members.length) openSheet(null, {}, $("bAdd")); };
 // quick links open in the normal browser
