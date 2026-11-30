@@ -10,7 +10,7 @@
   :root {
     --bg: #15171c; --card: #1d2027; --card2: #252932; --line: #2a2e37;
     --text: #eef0f4; --sub: #9aa1ad; --dim: #6b7280;
-    --accent: #5b8def; --today: #ff6b5b; --weekend: rgba(255,107,91,.07); --danger: #ef4444;
+    --accent: #5b8def; --today: #ff6b5b; --now: #4f6ef7; --weekend: rgba(255,107,91,.07); --danger: #ef4444;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; background: var(--bg); color: var(--text);
@@ -93,7 +93,7 @@
   .tl-body { position: relative; border-top: 1px solid var(--line); }
   .tl-cols { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--days), var(--dw, 1fr)); pointer-events: none; }
   .tl-cols div.we { background: var(--weekend); }
-  .tl-cols div.td { background: rgba(255,107,91,.12); }
+  .tl-cols div.td { background: rgba(79,110,247,.13); }
   .tl-rows { position: relative; display: grid; grid-template-columns: repeat(var(--days), var(--dw, 1fr));
     grid-template-rows: repeat(var(--n), 22px) var(--spare); --spare: 0px;
     grid-auto-rows: 22px; row-gap: 3px; padding: 4px 0; min-height: 30px; cursor: copy;
@@ -106,7 +106,7 @@
   .thm { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: #4a5060; cursor: grab; }
   .thm::before { content: ""; position: absolute; inset: -5px 0; }
   .thm:hover, .thm.on { background: #6b7385; }
-  .trk .tmark { position: absolute; top: -1px; bottom: -1px; width: 2px; border-radius: 1px; background: var(--today); pointer-events: none; }
+  .trk .tmark { position: absolute; top: -1px; bottom: -1px; width: 2px; border-radius: 1px; background: var(--now); pointer-events: none; }
   .tl-sb button { background: none; border: 0; color: var(--accent); font-size: 11px; font-weight: 700; line-height: 12px;
     padding: 0 2px; cursor: pointer; font-family: inherit; flex: none; }
   .tl-sb button:hover { color: #fff; }
@@ -266,6 +266,9 @@
   .editbar button { background: #fff; color: var(--accent); border: 0; border-radius: 7px; padding: 6px 14px;
     font-weight: 700; cursor: pointer; }
   body.editing .editbar { display: flex; }
+  /* today is marked in blue, not holiday red */
+  .tl-day.td, .tl-day.td.we, .tl-day.td.hol { color: var(--now); font-weight: 700; }
+  .tl-day.td .dn, .tl-day.td.we .dn, .tl-day.td.hol .dn { color: #fff; background: var(--now); }
 </style>
 </head>
 <body>
